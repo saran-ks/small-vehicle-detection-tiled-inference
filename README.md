@@ -13,6 +13,7 @@ A CNN object detector (YOLOv8s) is trained on drone images to detect small vehic
 2. **Full-frame vs tiled inference:** running the detector once on the whole image (downscaled or at native resolution) versus cutting the image into overlapping 640-px tiles and merging the results (SAHI-style).
 
 A **web front end** (Gradio) lets you upload a drone image and compare both inference modes interactively.
+**Live demo:** https://huggingface.co/spaces/kssaran/small-vehicle-detection (Hugging Face Spaces, free ZeroGPU).
 
 ![Web front end: tiled inference on a VisDrone image (640-px tile grid, 65 vehicles detected)](figures/app_screenshot.png)
 
@@ -106,13 +107,19 @@ over-counting. All figures and tables are produced by `notebooks/03_evaluation_a
 ## How to run
 
 ### 1. Notebooks (Kaggle, recommended)
-Kaggle notebooks: *add your public Kaggle links here*
+Kaggle notebooks (with all outputs):
+- Model B – transfer learning: https://www.kaggle.com/code/kssaran/finetune-yolov8s-visdrone
+- Model A – from scratch: https://www.kaggle.com/code/kssaran/train-yolov8s-from-scratch-on-visdrone2019-det-no
+- Evaluation and analysis: https://www.kaggle.com/code/kssaran/small-vehicle-detection-in-drone-imagery-using-til
 
 1. `01_train_transfer_learning.ipynb` and `02_train_from_scratch.ipynb`: GPU T4, Internet on, **Save & Run All (Commit)** (about 8 h and 7 h).
 2. `03_evaluation_and_analysis.ipynb`: add the two training notebooks as **inputs**, GPU T4, Internet on, Save & Run All (about 30 min).
    It writes all figures and tables to `outputs/` and `course_outputs.zip`. Set `TRAIN_MODELS = True` to train both models inside this notebook instead.
 
-### 2. Web front end (local)
+### 2. Web front end
+Online (no installation): https://huggingface.co/spaces/kssaran/small-vehicle-detection
+
+Locally:
 ```bash
 git clone https://github.com/saran-ks/small-vehicle-detection-tiled-inference.git
 cd small-vehicle-detection-tiled-inference
