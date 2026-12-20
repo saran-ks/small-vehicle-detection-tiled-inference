@@ -14,6 +14,8 @@ A CNN object detector (YOLOv8s) is trained on drone images to detect small vehic
 
 A **web front end** (Gradio) lets you upload a drone image and compare both inference modes interactively.
 
+![Web front end: tiled inference on a VisDrone image (640-px tile grid, 65 vehicles detected)](figures/app_screenshot.png)
+
 ---
 
 ## Research questions
