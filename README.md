@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 **Pattern Recognition project (Phase 2), MSc Software Engineering, University of Europe for Applied Sciences**
-Group 4: **Kalanivas Sabukuttan Nair Saran** and **Serene Kizhakkekara Jose** · Supervisor: **Shan Faiz**
+Group 4: **Kalanivas Sabukuttan Nair Saran** and **Serene Kizhakkekara Jose** · Supervisor: **Prof. Dr. Raja Hashim Ali**
 
 A CNN object detector (YOLOv8s) is trained on drone images to detect small vehicles. We compare:
 
@@ -30,7 +30,7 @@ A **web front end** (Gradio) lets you upload a drone image and compare both infe
 
 **VisDrone2019-DET** ([official repository](https://github.com/VisDrone/VisDrone-Dataset); downloaded automatically from the
 [Ultralytics mirror](https://github.com/ultralytics/assets/releases)): RGB drone images, 960 × 540 to 2,000 × 1,500 px, 10 classes
-(pedestrian, people, bicycle, car, van, truck, tricycle, awning-tricycle, bus, motor). The eight vehicle classes are evaluated;
+(pedestrian, people, bicycle, car, van, truck, tricycle, awning-tricycle, bus, motor). All ten classes are used for training and the per-class report; the full-frame vs tiled comparison uses the eight vehicle classes;
 "small" = box area < 32 × 32 px (COCO definition).
 
 | Split | Images | Labelled objects | Small | Use |
@@ -54,28 +54,35 @@ The dataset is **not** included in this repository (licence: non-commercial rese
 
 ## Results
 
-**Transfer learning (VisDrone val, 1,280 px):**
+**Transfer learning (1,280 px input):**
 
-| Model | Initial weights | mAP50 | mAP50-95 |
-|---|---|---|---|
-| A – from scratch | random | 0.482 | 0.291 |
-| B – transfer learning | COCO-pretrained | **0.544** | **0.337** |
+| Model | Initial weights | Val mAP50 | Val mAP50-95 | Test-dev mAP50 | Test-dev mAP50-95 | Test-dev precision / recall |
+|---|---|---|---|---|---|---|
+| A – from scratch | random | 0.482 | 0.291 | 0.398 | 0.231 | 0.513 / 0.415 |
+| B – transfer learning | COCO-pretrained | **0.544** | **0.337** | **0.435** | **0.258** | **0.557 / 0.445** |
 
-Transfer learning gives +16 % mAP50-95 overall and the largest gains on rare classes (bicycle +55 %, tricycle +35 %); after one
-epoch it already reaches 0.226 mAP50-95 (0.028 from scratch).
+Transfer learning improves test-dev mAP50-95 by 12 % overall and by most on rare classes (bicycle +41 %, people +21 %,
+pedestrian +19 %, truck +18 %); it also converges much faster (val mAP50-95 0.226 after one epoch vs 0.028 from scratch).
+
+![Training curves: from scratch vs transfer learning](figures/05_training_curves.png)
 
 **Full-frame vs tiled inference with Model B (VisDrone test-dev, eight vehicle classes):**
 
-| Method | AP | AP_small | Small-vehicle recall | GPU latency |
-|---|---|---|---|---|
-| Full-frame, 640 px | 0.175 | 0.060 | 43 % | 11 ms |
-| Full-frame, 1,280 px | 0.261 | 0.143 | 67 % | 15 ms |
-| Full-frame, native resolution | **0.268** | **0.151** | **68 %** | 19 ms |
-| Tiled 640 px, 20 % overlap | 0.230 | 0.131 | 67 % | 34 ms |
+| Method | AP | AP_small | Small-vehicle recall | Duplicates / image | Count MAE | GPU latency |
+|---|---|---|---|---|---|---|
+| Full-frame, 640 px | 0.175 | 0.060 | 43 % | 0.95 | 8.85 | 12 ms |
+| Full-frame, 1,280 px | 0.261 | 0.144 | 66 % | 1.18 | 5.28 | 37 ms |
+| Full-frame, native resolution | **0.268** | **0.151** | 68 % | 1.11 | **5.09** | 49 ms |
+| Tiled 640 px, 0 % overlap (NMM-IoS) | 0.231 | 0.132 | 68 % | 2.18 | 5.95 | 78 ms |
+| Tiled 640 px, 20 % overlap (NMM-IoS) | 0.238 | 0.136 | 69 % | 2.36 | 5.77 | 80 ms |
+| Tiled 640 px, 20 % overlap (IoU-NMS) | 0.255 | 0.143 | **70 %** | 2.50 | 7.04 | 80 ms |
 
-Tiling recovers the small vehicles lost by downscaling (recall 43 % → 67 %), but with a fine-tuned model, native-resolution
-single-pass inference performs at least as well and is faster. Tiling also leaves residual duplicate boxes near tile boundaries,
-whose number depends on the merging rule. The final figures and tables are produced by `notebooks/03_evaluation_and_analysis.ipynb`.
+![Full-frame vs tiled inference](figures/10_full_frame_vs_tiled.png)
+
+Tiling recovers the small vehicles lost by downscaling (small-vehicle recall 43 % → 69 %), but with a fine-tuned model,
+native-resolution single-pass inference gives the best AP and count error at lower latency. Tiled inference roughly doubles the
+number of duplicate boxes (objects cut by tile boundaries are detected twice), and the merging rule trades recall against
+over-counting. All figures and tables are produced by `notebooks/03_evaluation_and_analysis.ipynb` (see `figures/`).
 
 ## Repository structure
 
@@ -105,9 +112,9 @@ Kaggle notebooks: *add your public Kaggle links here*
 
 ### 2. Web front end (local)
 ```bash
-git clone <this-repository-url> && cd <repository-folder>
+git clone https://github.com/saran-ks/small-vehicle-detection-tiled-inference.git
+cd small-vehicle-detection-tiled-inference
 pip install -r requirements.txt
-# put visdrone_ft_best.pt into weights/ (download from the Kaggle notebook output)
 python app/app.py          # open http://127.0.0.1:7860
 ```
 Upload a drone image, choose the inference mode (tiled, full-frame native / 1,280 / 640 px), the tile overlap, the merging rule and the
