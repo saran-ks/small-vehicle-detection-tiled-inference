@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Small-Vehicle Detection in Drone Imagery using Tiled Inference"
+authors:
+  - family-names: "Saran"
+    given-names: "Kalanivas Sabukuttan Nair"
+    affiliation: "University of Europe for Applied Sciences"
+  - family-names: "Jose"
+    given-names: "Serene Kizhakkekara"
+    affiliation: "University of Europe for Applied Sciences"
+version: 1.0.0
+date-released: 2026-12-22
+license: MIT
+keywords: [object detection, drone imagery, small objects, YOLOv8, tiled inference, SAHI, VisDrone, transfer learning]
