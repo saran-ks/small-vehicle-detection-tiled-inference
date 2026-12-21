@@ -2,7 +2,7 @@
 
 <!-- After creating the Zenodo release, replace XXXXXXX with your record number -->
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg)](https://doi.org/10.5281/zenodo.XXXXXXX)
-![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
 
 **Pattern Recognition project (Phase 2), MSc Software Engineering, University of Europe for Applied Sciences**
 Group 4: **Kalanivas Sabukuttan Nair Saran** and **Serene Kizhakkekara Jose** · Supervisor: **Prof. Dr. Raja Hashim Ali**
@@ -51,9 +51,9 @@ The dataset is **not** included in this repository (licence: non-commercial rese
 | Preprocessing | VisDrone annotations → YOLO format (ignored regions removed); letterbox resizing to 1,280 px; pixel normalisation to [0, 1] |
 | Augmentation | mosaic, random scale (±50 %) and translation (±10 %), horizontal flip, HSV colour jitter (training only) |
 | CNN | YOLOv8s: CSPDarknet backbone (C2f, SPPF), PAN-FPN neck, anchor-free detection head; 11.1 M parameters |
-| Training | Model A from scratch (random weights, 7 h) vs Model B transfer learning (COCO-pretrained, 8 h); same data and hyper-parameters; Kaggle Tesla T4 |
-| Inference | Full-frame (640 px, 1,280 px, native) vs tiled (640-px tiles, 0 % / 20 % overlap; greedy NMM-IoS or IoU-NMS merging) |
-| Metrics | mAP50, mAP50-95, AP_small, per-class precision/recall/AP, confusion matrix, small-vehicle recall, duplicates per image, latency |
+| Training | Model A from scratch (random weights) vs Model B transfer learning (COCO-pretrained); same data, input size, batch, augmentation and seed; time budgets 7 h vs 8 h and early-stopping patience 30 vs 20 (neither run stopped early: 76 vs 79 epochs); Kaggle Tesla T4 |
+| Inference | Full-frame (640 px, 1,280 px, native) vs tiled (640-px tiles, nominal 0 / 10 / 20 / 30 % overlap; NMM-IoS, IoU-NMS, IoS-NMS, no merging, class-agnostic NMM) |
+| Metrics | COCO AP / AP50 / AP_small; class-aware one-to-one recall (overall and by size); error taxonomy (duplicates, tile fragments, class confusion, other false positives, misses); duplicates by distance from internal tile edges; count error; latency (mean / median / P95); paired bootstrap 95 % CIs |
 
 ## Results
 
@@ -69,23 +69,61 @@ pedestrian +19 %, truck +18 %); it also converges much faster (val mAP50-95 0.22
 
 ![Training curves: from scratch vs transfer learning](figures/05_training_curves.png)
 
-**Full-frame vs tiled inference with Model B (VisDrone test-dev, eight vehicle classes):**
+**Full-frame vs tiled inference with Model B (VisDrone test-dev: 1,610 images, 47,720 vehicles of the eight vehicle classes):**
 
-| Method | AP | AP_small | Small-vehicle recall | Duplicates / image | Count MAE | GPU latency |
-|---|---|---|---|---|---|---|
-| Full-frame, 640 px | 0.175 | 0.060 | 43 % | 0.95 | 8.85 | 12 ms |
-| Full-frame, 1,280 px | 0.261 | 0.144 | 66 % | 1.18 | 5.28 | 37 ms |
-| Full-frame, native resolution | **0.268** | **0.151** | 68 % | 1.11 | **5.09** | 49 ms |
-| Tiled 640 px, 0 % overlap (NMM-IoS) | 0.231 | 0.132 | 68 % | 2.18 | 5.95 | 78 ms |
-| Tiled 640 px, 20 % overlap (NMM-IoS) | 0.238 | 0.136 | 69 % | 2.36 | 5.77 | 80 ms |
-| Tiled 640 px, 20 % overlap (IoU-NMS) | 0.255 | 0.143 | **70 %** | 2.50 | 7.04 | 80 ms |
+| Method | AP | AP_small | Small-vehicle recall | Count MAE | Median latency |
+|---|---|---|---|---|---|
+| Full-frame, 640 px | 0.175 | 0.060 | 35.0 % | 8.85 | 12 ms |
+| Full-frame, 1,280 px | 0.261 | 0.144 | 56.5 % | 5.28 | 39 ms |
+| Full-frame, native resolution | **0.268** | **0.151** | 58.3 % | 5.09 | 44 ms |
+| Tiled 640 px, nominal 0 % overlap (NMM-IoS) | 0.231 | 0.132 | 58.6 % | 5.95 | 85 ms |
+| Tiled 640 px, 10 % overlap (NMM-IoS) | 0.238 | 0.135 | 59.4 % | 5.80 | 86 ms |
+| Tiled 640 px, 20 % overlap (NMM-IoS) | 0.238 | 0.136 | 59.5 % | 5.77 | 86 ms |
+| Tiled 640 px, 30 % overlap (NMM-IoS) | 0.238 | 0.136 | 59.4 % | 5.79 | 86 ms |
+| Tiled 640 px, 20 % overlap (IoU-NMS) | 0.255 | 0.143 | **60.7 %** | 7.04 | 85 ms |
+| Tiled 640 px, 20 % overlap (NMM-IoS, class-agnostic) | 0.215 | 0.122 | 56.6 % | **4.88** | – |
 
 ![Full-frame vs tiled inference](figures/10_full_frame_vs_tiled.png)
 
-Tiling recovers the small vehicles lost by downscaling (small-vehicle recall 43 % → 69 %), but with a fine-tuned model,
-native-resolution single-pass inference gives the best AP and count error at lower latency. Tiled inference roughly doubles the
-number of duplicate boxes (objects cut by tile boundaries are detected twice), and the merging rule trades recall against
-over-counting. All figures and tables are produced by `notebooks/03_evaluation_and_analysis.ipynb` (see `figures/`).
+**Extra and missing boxes per 100 vehicles** (score ≥ 0.25, after merging):
+
+| Method | Duplicates | Tile fragments | Class confusion | Other false positives | Missed |
+|---|---|---|---|---|---|
+| Full-frame, native resolution | 0.10 | – | 13.3 | 11.6 | 32.2 |
+| Tiled 20 % (NMM-IoS) | 0.06 | 1.13 | 16.9 | 17.4 | 31.7 |
+| Tiled 20 % (IoU-NMS) | 0.37 | 5.58 | 17.1 | 19.8 | 30.5 |
+| Tiled nominal 0 % (NMM-IoS) | 0.04 | 2.62 | 16.3 | 17.6 | 32.7 |
+| Tiled 20 % (no merging) | 76.4 | 8.45 | 31.2 | 30.3 | 30.1 |
+
+**Near tile boundaries (RQ4, exploratory):** 9,868 vehicles (21 %) cross an internal tile edge of the 20 % grid. After NMM-IoS
+merging they receive 5.4 fragment boxes per 100 vehicles (5.2 % of them affected, against 0.1 % under native full-frame
+inference); with IoU-NMS 26.9 per 100 (24 % affected). Vehicles that do not cross an edge, even within 0–10 px of one, show
+practically no fragments (≤ 0.14 per 100) and no more duplicates than native inference.
+
+![Duplicates, fragments and recall by distance from internal tile edges](figures/14_boundary_bands.png)
+
+**Findings.** Downscaling to 640 px loses most small vehicles; tiling recovers them (class-aware small-vehicle recall
+35 % → 59.5 %). With this fine-tuned model, however, a single full-frame pass at native resolution is almost as good
+(58.3 %; tiled 20 % is +1.2 points, 95 % CI [0.8, 1.6]), has the highest AP and the lowest count error, and is about twice
+as fast. After merging, same-class duplicates are negligible for every merging rule; the boundary cost of tiling is
+**fragments** of vehicles cut by internal tile edges, plus more class confusion and false positives overall. The merging
+rule matters more than the overlap: IoU-NMS gives the best recall but five times more fragments than NMM-IoS, and
+class-agnostic NMM gives the lowest count error but lower recall.
+
+**Metric definitions.** AP, AP50 and AP_small are standard COCO metrics (pycocotools, class-aware, detections at score ≥ 0.05,
+VisDrone ignored regions removed); they are not comparable with the official VisDrone leaderboard. Recall uses class-aware,
+confidence-ordered one-to-one matching at IoU ≥ 0.5 and score ≥ 0.25 (small = box < 32 × 32 px). A **duplicate** is an extra
+box of the same class on an already matched vehicle (IoU ≥ 0.5), **class confusion** a box at IoU ≥ 0.5 with a vehicle of
+another class, a **tile fragment** a box with IoU < 0.5 that lies ≥ 80 % inside one vehicle and comes from a box touching an
+internal edge of its tile. **Latency**: Tesla T4, FP32, from the decoded image to the final merged boxes, 500-image subset.
+**Overlap**: because the last tile of each row and column is shifted back inside the image (as in SAHI), neighbouring
+tiles overlap even at a nominal 0 % (mean effective overlap 37–40 % horizontally and 65 % vertically for every setting), which
+is why the nominal overlap changes the results so little. Full tables with 95 % confidence intervals: `course_outputs.zip`
+of the Kaggle evaluation notebook (`T1`–`T6`, per-image CSV files, versions and model hashes).
+
+**Disclosure.** All detection parameters are Ultralytics / SAHI defaults fixed before any test-set evaluation. The error
+taxonomy and the boundary analysis were designed after earlier test-dev results had been seen; they select no parameters
+but are retrospective and exploratory.
 
 ## Repository structure
 
@@ -97,11 +135,13 @@ over-counting. All figures and tables are produced by `notebooks/03_evaluation_a
 │                                          # confusion matrices, classification report, full-frame vs tiled,
 │                                          # EigenCAM, error analysis
 ├── src/tiled_inference.py                 # full-frame / tiled inference and merging (used by notebook and app)
+├── src/evaluation.py                     # matching, error taxonomy, tile-boundary bands, bootstrap (notebook 03)
+├── tests/test_evaluation.py              # synthetic unit tests (python -m pytest -q tests/)
 ├── app/app.py                             # Gradio web front end
 ├── weights/                               # trained weights (see weights/README.md)
 ├── figures/                               # generated figures (see figures/README.md)
 ├── docs/Phase2_Proposal_Group4.docx       # project proposal
-├── requirements.txt · LICENSE · CITATION.cff
+├── requirements.txt · LICENSE (AGPL-3.0) · NOTICE · CITATION.cff
 ```
 
 ## How to run
@@ -149,7 +189,7 @@ cv2.imwrite("result.jpg", draw(img, res, model.names))
 
 ## Licence and citation
 
-Code: MIT licence (see `LICENSE`). VisDrone data and images: subject to the VisDrone licence (non-commercial research use).
+Code, trained weights and web app: **GNU AGPL-3.0** (see `LICENSE` and `NOTICE`), because the project is built on Ultralytics YOLOv8 (AGPL-3.0). VisDrone data and images: subject to the VisDrone terms (academic, non-commercial research use); the dataset is not redistributed here.
 To cite this repository, use `CITATION.cff` or the Zenodo DOI above.
 
 *AI assistance (Claude, Anthropic) was used for parts of the code and documentation; all results were produced and checked by the authors.*

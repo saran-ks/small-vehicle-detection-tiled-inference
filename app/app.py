@@ -24,10 +24,11 @@ sys.path.insert(0, str(ROOT / "src"))
 from tiled_inference import count_by_class, detect, draw  # noqa: E402
 
 WEIGHTS = os.environ.get("WEIGHTS", str(ROOT / "weights" / "visdrone_ft_best.pt"))
-if not Path(WEIGHTS).exists():
-    print(f"WARNING: {WEIGHTS} not found, falling back to the COCO-pretrained yolov8s.pt")
-    WEIGHTS = "yolov8s.pt"
+if not Path(WEIGHTS).exists():                 # no silent fallback to a model that was not trained on VisDrone
+    raise FileNotFoundError(f"Model weights not found: {WEIGHTS}. Put visdrone_ft_best.pt into the weights/ folder "
+                            "(see weights/README.md) or set the WEIGHTS environment variable.")
 MODEL = YOLO(WEIGHTS)
+MODEL_INFO = f"Model: `{Path(WEIGHTS).name}` · classes: {', '.join(MODEL.names.values())}"
 EXAMPLES = sorted(str(p) for p in (ROOT / "app" / "examples").glob("*.jpg"))
 
 MODES = {"Tiled inference (640-px tiles)": ("tiled", None),
@@ -48,7 +49,8 @@ def run(image_rgb, mode_label, overlap, merge_label, conf, show_tiles):
     counts = count_by_class(res, MODEL.names)
     table = pd.DataFrame({"class": list(counts), "vehicles": list(counts.values())})
     summary = (f"**{len(res['boxes'])} vehicles detected** · {len(res['tiles'])} "
-               f"{'tiles' if len(res['tiles']) > 1 else 'pass'} · {res['ms']:.0f} ms · image {img.shape[1]}×{img.shape[0]} px")
+               f"{'tiles' if len(res['tiles']) > 1 else 'pass'} · {res['ms']:.0f} ms · image {img.shape[1]}×{img.shape[0]} px\n\n"
+               f"{MODEL_INFO}")
     return vis, summary, table
 
 

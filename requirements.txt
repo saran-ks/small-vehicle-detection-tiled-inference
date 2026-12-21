@@ -1,9 +1,12 @@
-ultralytics>=8.3.0
-torch>=2.0
-opencv-python-headless>=4.8
-numpy>=1.24
-pandas>=2.0
+# Versions used for the final evaluation run on Kaggle (see versions.json in the notebook outputs).
+# Newer versions will usually work; pinning them reproduces the reported numbers most closely.
+ultralytics==8.4.251
+torch==2.11.0
+numpy==2.1.3
+pandas==2.3.3
+opencv-python-headless==4.14.0
+pycocotools==2.0.11
 matplotlib>=3.7
 Pillow>=10.0
-pycocotools>=2.0.7
-gradio>=4.0
+gradio==6.34.0
+pytest>=8.0

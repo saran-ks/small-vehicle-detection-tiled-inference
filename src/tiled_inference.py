@@ -15,7 +15,7 @@ import time
 import cv2
 import numpy as np
 
-VEHICLE_NAMES = {"bicycle", "car", "van", "truck", "tricycle", "awning-tricycle", "bus", "motor", "motorcycle"}
+VEHICLE_NAMES = {"bicycle", "car", "van", "truck", "tricycle", "awning-tricycle", "bus", "motor"}   # the 8 VisDrone vehicle classes
 
 
 # ----------------------------------------------------------------------------------------------- tiles
@@ -57,29 +57,35 @@ def ios(a, b):
     return np.where(m > 0, i / np.maximum(m, 1e-9), 0.0)
 
 
-def merge(boxes, scores, classes, method="nmm_ios", thr=0.5, class_agnostic=False):
-    """Greedy merging of boxes coming from overlapping tiles. Returns (boxes, scores, classes)."""
+def merge(boxes, scores, classes, method="nmm_ios", thr=0.5, class_agnostic=False, return_groups=False):
+    """Greedy merging of boxes coming from overlapping tiles. Returns (boxes, scores, classes).
+
+    With return_groups=True a fourth value is returned: for every output box the indices of the input boxes it was
+    built from (first index = the kept / highest-scoring box). Used to keep track of which tile each box came from.
+    """
     n = len(boxes)
     if method == "none" or n == 0:
-        return boxes, scores, classes
+        return (boxes, scores, classes, [np.array([i]) for i in range(n)]) if return_groups else (boxes, scores, classes)
     m = iou(boxes, boxes) if method == "nms_iou" else ios(boxes, boxes)
     if not class_agnostic:
         m = np.where(classes[:, None] == classes[None, :], m, 0.0)
     alive = np.ones(n, bool)
-    out_b, out_s, out_c = [], [], []
+    out_b, out_s, out_c, groups = [], [], [], []
     for i in np.argsort(-scores):
         if not alive[i]:
             continue
         alive[i] = False
         js = np.where(alive & (m[i] > thr))[0]
         alive[js] = False
+        groups.append(np.r_[i, js])
         if method == "nmm_ios" and len(js):          # merge: union box of the matched group
             grp = np.r_[i, js]
             out_b.append([boxes[grp, 0].min(), boxes[grp, 1].min(), boxes[grp, 2].max(), boxes[grp, 3].max()])
         else:                                        # suppress: keep the highest-scoring box
             out_b.append(boxes[i].tolist())
         out_s.append(scores[i]); out_c.append(classes[i])
-    return np.array(out_b, float).reshape(-1, 4), np.array(out_s), np.array(out_c, int)
+    out = np.array(out_b, float).reshape(-1, 4), np.array(out_s), np.array(out_c, int)
+    return (*out, groups) if return_groups else out
 
 
 # --------------------------------------------------------------------------------------------- detect
@@ -100,7 +106,8 @@ def detect(model, image_bgr, mode="tiled", imgsz=1280, tile=640, overlap=0.2, co
            merge_thr=0.5, vehicles_only=True, device=None):
     """
     mode: "full" (imgsz = model input size, or "native" for the image's own size) or "tiled".
-    Returns dict(boxes, scores, classes, tiles, ms).
+    Returns dict(boxes, scores, classes, tiles, tile_ids, ms); tile_ids[k] = index in `tiles` of the tile that box k came
+    from (for merged boxes: the tile of the kept, highest-scoring box).
     """
     h, w = image_bgr.shape[:2]
     t0 = time.perf_counter()
@@ -108,19 +115,21 @@ def detect(model, image_bgr, mode="tiled", imgsz=1280, tile=640, overlap=0.2, co
         size = int(math.ceil(max(w, h) / 32) * 32) if imgsz == "native" else int(imgsz)
         b, s, c = _yolo(model, [image_bgr], size, conf, device)[0]
         tiles = [(0, 0, w, h)]
+        t = np.zeros(len(b), int)
     else:
         tiles = make_tiles(w, h, tile, overlap)
         crops = [image_bgr[y0:y1, x0:x1] for x0, y0, x1, y1 in tiles]
         parts = _yolo(model, crops, tile, conf, device)
-        B, S, C = [], [], []
-        for (x0, y0, _, _), (b, s, c) in zip(tiles, parts):
-            B.append(b + [x0, y0, x0, y0]); S.append(s); C.append(c)
-        b, s, c = np.concatenate(B).reshape(-1, 4), np.concatenate(S), np.concatenate(C)
-        b, s, c = merge(b, s, c, merge_method, merge_thr)
+        B, S, C, T = [], [], [], []
+        for k, ((x0, y0, _, _), (b, s, c)) in enumerate(zip(tiles, parts)):
+            B.append(b + [x0, y0, x0, y0]); S.append(s); C.append(c); T.append(np.full(len(b), k))
+        b, s, c, t = np.concatenate(B).reshape(-1, 4), np.concatenate(S), np.concatenate(C), np.concatenate(T).astype(int)
+        b, s, c, groups = merge(b, s, c, merge_method, merge_thr, return_groups=True)
+        t = np.array([t[g[0]] for g in groups], int)
     if vehicles_only:
         keep = np.isin(c, _vehicle_ids(model))
-        b, s, c = b[keep], s[keep], c[keep]
-    return dict(boxes=b, scores=s, classes=c, tiles=tiles, ms=1000 * (time.perf_counter() - t0))
+        b, s, c, t = b[keep], s[keep], c[keep], t[keep]
+    return dict(boxes=b, scores=s, classes=c, tiles=tiles, tile_ids=t, ms=1000 * (time.perf_counter() - t0))
 
 
 # ----------------------------------------------------------------------------------------------- draw

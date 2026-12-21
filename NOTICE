@@ -1,0 +1,22 @@
+Small-Vehicle Detection in Drone Imagery using Tiled Inference
+Copyright (C) 2026 Kalanivas Sabukuttan Nair Saran and Serene Kizhakkekara Jose
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+Public License version 3 (AGPL-3.0) as published by the Free Software Foundation (see LICENSE). It is distributed in the
+hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. Versions of this repository published before 21 December 2026 were labelled MIT.
+
+The repository is licensed under AGPL-3.0 because the code, the trained model weights in weights/ and the web
+application are built on Ultralytics YOLOv8, which is distributed under AGPL-3.0. The hosted web demo
+(https://huggingface.co/spaces/kssaran/small-vehicle-detection) runs this source code.
+
+Third-party components (not part of this repository; installed separately, each under its own licence):
+  - Ultralytics YOLOv8 (https://github.com/ultralytics/ultralytics): AGPL-3.0. The model weights in weights/ were
+    fine-tuned / trained with Ultralytics from the COCO-pretrained yolov8s.pt checkpoint (fine-tuned model) and from
+    random initialisation (from-scratch model).
+  - PyTorch: BSD-3-Clause.   OpenCV: Apache-2.0.   Gradio: Apache-2.0.   pycocotools: BSD-2-Clause.
+  - NumPy, pandas, Matplotlib, Pillow: BSD-style / PSF-compatible licences.
+
+Data: the VisDrone2019-DET dataset (https://github.com/VisDrone/VisDrone-Dataset) is NOT included. Its images and
+annotations are provided by the AISKYEYE team for academic, non-commercial research use under the dataset's own terms.
+The trained weights were derived from it; figures in figures/ show VisDrone images for research illustration only.

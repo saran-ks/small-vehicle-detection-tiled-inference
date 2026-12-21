@@ -11,5 +11,5 @@ authors:
 repository-code: "https://github.com/saran-ks/small-vehicle-detection-tiled-inference"
 version: 1.0.0
 date-released: 2026-12-22
-license: MIT
+license: AGPL-3.0-only
 keywords: [object detection, drone imagery, small objects, YOLOv8, tiled inference, SAHI, VisDrone, transfer learning]
