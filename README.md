@@ -1,6 +1,6 @@
 # Small-Vehicle Detection in Drone Imagery using Tiled Inference
 
-![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
+![Python](https://img.shields.io/badge/python-3.10--3.13-blue) ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
 
 **Pattern Recognition project, MSc Software Engineering, University of Europe for Applied Sciences**
 Group 4: **Kalanivas Sabukuttan Nair Saran** and **Serene Kizhakkekara Jose** · Supervisor: **Prof. Dr. Raja Hashim Ali**
@@ -11,8 +11,9 @@ A CNN object detector (YOLOv8s) is trained on drone images to detect small vehic
 2. **Full-frame vs tiled inference:** running the detector once on the whole image (downscaled or at native resolution) versus cutting the image into overlapping 640-px tiles and merging the results (SAHI-style).
 
 **Main result in one sentence:** resolution and fine-tuning decide small-vehicle detection; with a fine-tuned model, tiled
-inference does not find more small vehicles than full-frame inference at native resolution once both are compared at the
-same precision, costs about twice the time, and its errors at tile boundaries are decided by the merging rule.
+inference finds far more small vehicles than downscaled 640-px full-frame inference, but not more than full-frame inference
+at native resolution once both are compared at the same precision; it takes about 1.8 × as long, and its errors at tile
+boundaries are decided by the merging rule.
 
 A **web front end** (Gradio) lets you upload a drone image and compare both inference modes interactively.
 **Live demo:** https://huggingface.co/spaces/kssaran/small-vehicle-detection (Hugging Face Spaces; runs on CPU, no account needed, a few seconds or less per image).
@@ -67,6 +68,10 @@ The dataset is **not** included in this repository (licence: non-commercial rese
 | A – from scratch | random | 0.482 | 0.291 | 0.398 | 0.231 | 0.513 / 0.415 |
 | B – transfer learning | COCO-pretrained | **0.544** | **0.337** | **0.435** | **0.258** | **0.557 / 0.445** |
 
+Validation values are the final re-validation of each `best.pt` at the end of training notebooks 01 and 02 (Kaggle outputs
+`finetune_summary.json` and `scratch_summary.json`); the per-epoch maxima during training (`convergence.csv`) are 0.295 / 0.339,
+a separate validation pass. Test-dev values come from notebook 03.
+
 Transfer learning improves test-dev mAP50-95 by 12 % overall and by most on rare classes (bicycle +41 %, people +21 %,
 pedestrian +19 %, truck +18 %); it also converges much faster (val mAP50-95 0.226 after one epoch vs 0.028 from scratch).
 
@@ -112,9 +117,21 @@ and count error at score ≥ 0.25):
 
 ![Full-frame vs tiled inference](figures/10_full_frame_vs_tiled.png)
 
-**Does tiling really find more small vehicles? Compared at the same precision, no.** At score 0.25 tiling outputs more boxes
-at lower precision, so its higher recall is partly a different operating point. Compared fairly (pooled precision–recall
-curves, IoU 0.5, COCO small range; differences in points with 95 % CIs):
+**Does tiling really find more small vehicles? Compared at the same precision, no.** The results use four kinds of comparison,
+which answer different questions:
+
+| Comparison | What it measures | Tiled 20 % NMM-IoS vs native full-frame |
+|---|---|---|
+| Recall at a fixed score threshold (0.25) | vehicles found at one operating point; ignores how many false boxes come with them | +1.2 points, but precision 0.658 vs 0.731 |
+| AP_small | ranking quality over all thresholds (COCO) | −0.015 |
+| Recall at matched precision | vehicles found when both methods are equally precise | −4.6 to −5.9 points (precision 0.60–0.80) |
+| Recall at a matched detection budget | vehicles found when both methods may output the same number of boxes | −3.9 points |
+
+A higher recall at a fixed threshold is therefore not evidence that tiling is better: tiling outputs more boxes at lower
+precision, so its higher recall is largely a different operating point. Against downscaled 640-px full-frame inference,
+tiling does help clearly (small-vehicle recall 59.5 % vs 35.0 %, AP_small 0.136 vs 0.060). Compared fairly with native
+and 1,280-px full-frame inference (pooled precision–recall curves, IoU 0.5, COCO small range; differences in points with
+95 % CIs):
 
 | Comparison (Model B) | Δ AP_small | Small-vehicle recall at precision ≥ 0.70 | at the same number of detections* |
 |---|---|---|---|
@@ -139,12 +156,19 @@ merging** there are 76–79 duplicate boxes per 100 vehicles. **After merging**,
 | After merging (tiled 20 %, per 100 vehicles) | NMM-IoS | IoU-NMS |
 |---|---|---|
 | True duplicates | 0.06 | 0.37 |
-| Tile fragments (vehicle cut by one tile, whole in another) | 5.4 per 100 such vehicles | 26.8 per 100 such vehicles |
+| Tile fragments, all vehicles | 1.1 | 5.6 |
+| Tile fragments, vehicles cut by one tile but whole in another | 5.4 per 100 such vehicles | 26.8 per 100 such vehicles |
 | Vehicles lost because two neighbours were merged into one box | 0.85 | 0.03 |
+| Vehicles detected before merging but no longer after merging (any reason) | 1.65 | 0.46 |
+
+In short: a **duplicate** is a second box on a vehicle that is already detected; a **fragment** is a box covering only the
+part of a vehicle that lies inside one tile; an **incorrect merge** fuses boxes of two neighbouring vehicles into one box,
+so one of them is lost; all other unmatched boxes are **false positives** (wrong class or background).
 
 How the tile grid sees each vehicle matters more than distance to a tile edge: 88 % of small vehicles are never cut and
 12 % are cut by one tile but whole in another; **no small or medium vehicle is cut in every tile** (2.4 % of large ones are).
-Being cut by one tile edge costs small vehicles no recall (−0.6 points [−1.8, 0.6] vs native). The only clear recall loss is
+Being cut by one tile edge costs small vehicles no measurable recall (−0.6 points [−1.8, 0.6] vs native; over all sizes
+−0.7 [−1.2, −0.1]). The only clear recall loss is
 for the 55 large vehicles that no tile contains whole (−20 points; small group). Overlap matters in one specific way: at a
 nominal 0 % overlap, 2.4 % of small vehicles are cut in every tile; at 20 % none are.
 
@@ -156,14 +180,17 @@ nominal 0 % overlap, 2.4 % of small vehicles are cut in every tile; at 20 % none
 * **RQ2** – With a fine-tuned model, tiling does **not** detect small vehicles better than full-frame inference at native
   resolution. Its higher recall at score 0.25 (+1.2 points) comes with lower precision; at equal precision (0.60–0.80) or an
   equal number of detections, tiling finds about 4–11 points fewer small vehicles than native full-frame (2–9 fewer than
-  full-frame 1,280), and AP_small is lower. Tiling also lowers AP for large
-  vehicles (−0.061 vs native) and doubles latency.
-* **RQ3** – Tiled inference takes about twice as long as full-frame inference at native resolution (median 82 vs 44 ms per
-  image on a Tesla T4) and about 7 × as long as full-frame 640 px; latency varies by about 10 % between runs.
+  full-frame 1,280). AP_small is lower than native full-frame for both merging rules; against full-frame 1,280 px it is
+  lower with NMM-IoS (−0.007 [−0.013, −0.002]) and indistinguishable with IoU-NMS (−0.0004 [−0.006, 0.005]). Against
+  downscaled 640-px full-frame, tiling clearly helps (small-vehicle recall 59.5 % vs 35.0 %). Tiling also lowers AP for large
+  vehicles (−0.061 [−0.098, −0.038] vs native) and takes about 1.8 × as long.
+* **RQ3** – Tiled inference takes about 1.8 × as long as full-frame inference at native resolution (median 82 vs 44 ms per
+  image on a Tesla T4, 500 images) and about 7 × as long as full-frame 640 px (12 ms). Latency was measured in one run on one
+  GPU type; absolute times will differ on other hardware.
 * **RQ4** – After merging, true duplicates at tile boundaries are rare (≤ 0.4 per 100 vehicles for every merging rule).
   The boundary cost of tiling is fragments (NMM-IoS 1.1, IoU-NMS 5.6 per 100 vehicles) and, with NMM-IoS, merges of
   neighbouring vehicles; the merging rule decides which error dominates. Vehicles cut by one tile are whole in a
-  neighbouring tile and lose no recall.
+  neighbouring tile and lose little or no recall.
 * **RQ5** – Transfer learning improves every metric, most clearly for small vehicles (AP_small +16 %, small-vehicle recall
   +4.5 points). The training budgets were not identical (7 h vs 8 h) and each model was trained once; the direction is
   certain (B after 10 epochs already beats A's best validation score), the exact size is specific to these budgets.
@@ -179,12 +206,25 @@ that lies ≥ 80 % inside one vehicle and comes from a box touching an internal 
 box whose pre-merge members belong to two or more different vehicles. **Latency**: Tesla T4, FP32, from the decoded image to
 the final merged boxes, 500-image subset. **Overlap**: the last tile of each row and column is shifted back inside the image
 (as in SAHI), so for VisDrone image sizes the nominal 10, 20 and 30 % settings give almost the same grids: only the position
-of the middle tile boundary moves, the share of the image covered by two or more tiles stays at 68 %, and the rows are
-identical. The earlier "effective overlap" figure (37–40 % / 65 %) is a mean that depends only on the number of tiles and
-does not describe the grids; it has been replaced. Confidence intervals: paired image-level bootstrap (1,000 resamples,
+of the middle tile boundaries moves, the share of the image covered by two or more tiles stays at 68 %, and the rows are
+identical (table T1b). The "effective overlap" columns of table T1 (37–40 % / 65 %) are a mean that depends only on the
+number of tiles and do not describe the grids; use T1b instead. Confidence intervals: paired image-level bootstrap (1,000 resamples,
 seed 0); with 1,000 resamples Holm-adjusted p-values cannot fall below about 0.05, so the intervals are the evidence to read.
 Full tables: `course_outputs.zip` of the Kaggle evaluation notebook (`T1`–`T21`, per-image CSV files, versions, model hashes).
 
+
+**Scope and limitations.**
+* *Planned vs added analyses.* The core design (Models A and B, full-frame vs tiled inference, tile overlap, merging
+  rules, latency, duplicates at tile boundaries) was planned from the start. The matched-precision and matched-budget
+  comparisons, merge-only controls, tile-visibility analysis, before/after-merging accounting and the Model C reference were
+  added in later evaluation runs (the last one, v7) after earlier results had been seen; read them as exploratory analyses,
+  not as pre-registered tests.
+* *One training run per model, one dataset.* Each model was trained once (seed 0). The confidence intervals resample
+  test images only; they do not include training randomness, so differences between Models A and B are specific to these two
+  runs. All results are for VisDrone2019-DET test-dev and YOLOv8s and may not transfer to other datasets or detectors.
+* *Unequal training budgets.* Model A (from scratch) had a 7 h budget and patience 30, Model B (transfer learning) 8 h and
+  patience 20 (76 vs 79 epochs; neither stopped early). The size of the transfer-learning gain is therefore approximate;
+  its direction is not in doubt (B after 10 epochs already exceeds A's best validation score).
 
 ## Repository structure
 
@@ -243,7 +283,7 @@ reported experiments. This section explains how to use it, step by step.
 
 #### 3.1 What you need
 
-* **Python 3.10 or newer** and the packages in `requirements.txt` (Ultralytics YOLOv8, PyTorch, OpenCV, NumPy, …).
+* **Python 3.10 to 3.13** (the pinned NumPy version has no wheels for 3.14) and the packages in `requirements.txt` (Ultralytics YOLOv8, PyTorch, OpenCV, NumPy, …).
 * **The trained weights**, already included in the repository:
 
   | File | Model | Use |
@@ -520,4 +560,4 @@ hand-made examples whose correct answers are known.
 ## Licence and citation
 
 Code, trained weights and web app: **GNU AGPL-3.0** (see `LICENSE` and `NOTICE`), because the project is built on Ultralytics YOLOv8 (AGPL-3.0). VisDrone data and images: subject to the VisDrone terms (academic, non-commercial research use); the dataset is not redistributed here.
-To cite this repository, use `CITATION.cff`.
+To cite this repository, use `CITATION.cff` (GitHub's "Cite this repository" button). The archived release is on Zenodo; its DOI is listed on the GitHub release page.

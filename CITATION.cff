@@ -1,6 +1,8 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "Small-Vehicle Detection in Drone Imagery using Tiled Inference"
+type: software
+abstract: "University project (Pattern Recognition, MSc Software Engineering, University of Europe for Applied Sciences): YOLOv8s trained on VisDrone2019-DET from scratch and by transfer learning, and full-frame versus tiled (SAHI-style) inference for small-vehicle detection, with evaluation notebooks, trained weights and a Gradio web front end."
 authors:
   - family-names: "Saran"
     given-names: "Kalanivas Sabukuttan Nair"
