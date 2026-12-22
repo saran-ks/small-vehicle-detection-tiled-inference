@@ -115,7 +115,7 @@ with gr.Blocks(title="Small-Vehicle Detection in Drone Imagery") as demo:
             inp = gr.Image(label="Drone image", type="numpy")
             mode = gr.Radio(list(MODES), value=list(MODES)[0], label="Inference mode")
             overlap = gr.Slider(0, 40, value=20, step=5, label="Tile overlap (%)")
-            merge_rule = gr.Dropdown(list(MERGES), value=list(MERGES)[0], label="Merging rule (tiled only)")
+            merge_rule = gr.Dropdown(list(MERGES), value=list(MERGES)[0], label="Merging rule")
             conf = gr.Slider(0.05, 0.9, value=0.25, step=0.05, label="Confidence threshold")
             show_tiles = gr.Checkbox(value=True, label="Show tile grid")
             btn = gr.Button("Detect", variant="primary")
@@ -126,6 +126,11 @@ with gr.Blocks(title="Small-Vehicle Detection in Drone Imagery") as demo:
     if EXAMPLES:
         gr.Examples(EXAMPLES, inputs=inp)
     btn.click(run, [inp, mode, overlap, merge_rule, conf, show_tiles], [out_img, out_txt, out_tab])
+
+    def _tiled_controls(mode_label):   # tile settings only apply to tiled inference: hide them in full-frame modes
+        tiled = MODES[mode_label][0] == "tiled"
+        return gr.update(visible=tiled), gr.update(visible=tiled), gr.update(visible=tiled)
+    mode.change(_tiled_controls, mode, [overlap, merge_rule, show_tiles])
 
 if __name__ == "__main__":
     if ON_ZEROGPU:
