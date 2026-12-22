@@ -258,5 +258,3 @@ cv2.imwrite("result.jpg", draw(img, res, model.names))
 
 Code, trained weights and web app: **GNU AGPL-3.0** (see `LICENSE` and `NOTICE`), because the project is built on Ultralytics YOLOv8 (AGPL-3.0). VisDrone data and images: subject to the VisDrone terms (academic, non-commercial research use); the dataset is not redistributed here.
 To cite this repository, use `CITATION.cff`.
-
-*AI assistance (Claude, Anthropic) was used for parts of the code and documentation; all results were produced and checked by the authors.*
