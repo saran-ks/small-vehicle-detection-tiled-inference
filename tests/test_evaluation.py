@@ -181,3 +181,149 @@ def test_bootstrap_paired_difference():
     num1, num2, den = np.ones(50), np.zeros(50), np.ones(50)
     est, lo, hi = bootstrap_ratio(num1, den, num2, den, n_boot=200)
     assert est == pytest.approx(1) and lo == pytest.approx(1) and hi == pytest.approx(1)
+
+
+# ------------------------------------------------------------------------------------------- supplementary: sizes, classes
+from evaluation import (COMMON_CLASSES, class_map_for, map_predictions, size_bin,  # noqa: E402
+                        split_ground_truth)
+
+VIS_NAMES = {0: "pedestrian", 1: "people", 2: "bicycle", 3: "car", 4: "van", 5: "truck", 6: "tricycle",
+             7: "awning-tricycle", 8: "bus", 9: "motor"}
+COCO_NAMES = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 4: "airplane", 5: "bus", 6: "train", 7: "truck"}
+
+
+def test_size_bins_follow_coco_area_thresholds():
+    sq = lambda s: [0, 0, s, s]
+    assert size_bin(A([sq(31), sq(32), sq(95), sq(96)], float)).tolist() == [0, 1, 1, 2]
+    assert size_bin(A([[0, 0, 50, 15]], float)).tolist() == [0]           # area rule: 750 px² is small
+
+
+def test_class_maps_for_both_naming_schemes():
+    vis, coco = class_map_for(VIS_NAMES), class_map_for(COCO_NAMES)
+    assert {VIS_NAMES[k]: COMMON_CLASSES[v] for k, v in vis.items()} == \
+        {"bicycle": "bicycle", "car": "car", "truck": "truck", "bus": "bus", "motor": "motor"}
+    assert {COCO_NAMES[k]: COMMON_CLASSES[v] for k, v in coco.items()} == \
+        {"bicycle": "bicycle", "car": "car", "truck": "truck", "bus": "bus", "motorcycle": "motor"}
+    assert 4 not in vis and 0 not in coco                                  # van and person are not evaluated
+
+
+def test_map_predictions_drops_other_classes_and_maps_ids():
+    b, s, c = map_predictions(A([[0, 0, 5, 5]] * 4, float), A([0.9, 0.8, 0.7, 0.6]), A([3, 0, 7, 9]), class_map_for(VIS_NAMES))
+    assert c.tolist() == [1, 4] and s.tolist() == [0.9, 0.6]               # car, motor kept; person, awning dropped
+    _, _, c2 = map_predictions(A([[0, 0, 5, 5]], float), A([0.9]), A([4]), class_map_for(VIS_NAMES), van_as_car=True)
+    assert c2.tolist() == [1]                                               # van counted as car in the sensitivity run
+
+
+def test_split_ground_truth_excluded_classes_become_ignore():
+    G = A([[0, 0, 10, 10, 3], [20, 0, 30, 10, 4], [40, 0, 50, 10, 6], [60, 0, 70, 10, 9], [80, 0, 90, 10, 0]], float)
+    gb, gc, ign = split_ground_truth(G)
+    assert gc.tolist() == [1, 4] and len(ign) == 2                          # car, motor kept; van, tricycle ignored
+    gb2, gc2, ign2 = split_ground_truth(G, van_as_car=True)
+    assert gc2.tolist() == [1, 1, 4] and len(ign2) == 1                     # pedestrian is neither kept nor ignored
+
+
+# ================================================================================================ v7 additions
+from evaluation import (FastCOCOAP, bootstrap_diff, bootstrap_p, grid_descriptors, holm, margin_band,  # noqa: E402
+                        neighbour_merges, recall_at_precision, recall_at_score, score_for_budget, tile_visibility)
+
+
+def _coco_eval(images, gts, dets, cats):
+    import contextlib, io
+    from pycocotools.coco import COCO
+    from pycocotools.cocoeval import COCOeval
+    imgs, anns, dl, aid = [], [], [], 1
+    for i, ((gb, gc), (b, s, c)) in enumerate(zip([gts[j] for j in images], [dets[j] for j in images])):
+        imgs.append(dict(id=i, width=1000, height=1000))
+        for (x0, y0, x1, y1), cc in zip(gb, gc):
+            anns.append(dict(id=aid, image_id=i, category_id=int(cc), bbox=[x0, y0, x1 - x0, y1 - y0],
+                             area=(x1 - x0) * (y1 - y0), iscrowd=0)); aid += 1
+        dl += [dict(image_id=i, category_id=int(cc), bbox=[bb[0], bb[1], bb[2] - bb[0], bb[3] - bb[1]], score=float(ss))
+               for bb, ss, cc in zip(b, s, c)]
+    with contextlib.redirect_stdout(io.StringIO()):
+        gt = COCO(); gt.dataset = dict(images=imgs, annotations=anns, categories=[dict(id=c) for c in cats]); gt.createIndex()
+        E = COCOeval(gt, gt.loadRes(dl), "bbox"); E.params.maxDets = [1, 100, 1000]; E.evaluate(); E.accumulate()
+    return E
+
+
+def _synthetic(n_img=12, seed=1):
+    rng = np.random.default_rng(seed)
+    gts, dets = [], []
+    for _ in range(n_img):
+        m = rng.integers(0, 9)
+        xy = rng.uniform(0, 900, (m, 2)); wh = rng.choice([8, 20, 40, 120], (m, 2)) * rng.uniform(0.8, 1.2, (m, 2))
+        gb = np.c_[xy, xy + wh]; gc = rng.integers(1, 4, m)
+        keep = rng.random(m) < 0.7
+        jit = rng.normal(0, 2, (keep.sum(), 4))
+        fp_n = rng.integers(0, 5); fxy = rng.uniform(0, 900, (fp_n, 2))
+        b = np.vstack([gb[keep] + jit, np.c_[fxy, fxy + 30]])
+        s = np.r_[rng.uniform(0.3, 1, keep.sum()), rng.uniform(0.05, 0.9, fp_n)]
+        s[: min(2, len(s))] = 0.5                                  # force tied scores across images
+        c = np.r_[gc[keep], rng.integers(1, 4, fp_n)]
+        gts.append((gb, gc)); dets.append((b, s, c))
+    return gts, dets
+
+
+def test_fast_coco_ap_equals_pycocotools_full_and_resampled():
+    gts, dets = _synthetic()
+    E = _coco_eval(list(range(len(gts))), gts, dets, [1, 2, 3])
+    F = FastCOCOAP(E)
+    P = E.eval["precision"][..., -1]
+    assert np.array_equal(F.precision(), P)
+    for idx in ([3, 3, 0, 7, 7, 7, 11, 1, 1, 5, 9, 2], [0] * 12, [4, 2, 9, 9, 6, 1, 0, 0, 3, 10, 8, 8]):
+        E2 = _coco_eval(idx, gts, dets, [1, 2, 3])
+        assert np.array_equal(F.precision(idx), E2.eval["precision"][..., -1]), idx
+
+
+def test_recall_at_precision_budget_and_score():
+    cur = dict(scores=np.array([0.9, 0.8, 0.7, 0.6]), tp=np.array([1., 2., 2., 3.]), fp=np.array([0., 0., 1., 1.]), n_gt=4)
+    assert recall_at_precision(cur, 0.7) == 0.75                    # precision 3/4 at the last point
+    assert recall_at_precision(cur, 0.8) == 0.5                     # only the first two points reach 0.8
+    assert np.isnan(recall_at_precision(cur, 1.01))
+    assert score_for_budget(cur, 3) == 0.7
+    assert recall_at_score(cur, 0.7) == (0.5, 3)
+
+
+def test_tile_visibility_classes_and_margin():
+    tiles = [(0, 0, 640, 640), (512, 0, 1152, 640)]                 # overlap strip 512-640
+    gb = np.array([[100, 100, 120, 120],                             # only in tile 0, 100 px... inside
+                   [520, 100, 560, 120],                             # inside the overlap strip: whole in both tiles
+                   [620, 100, 660, 120],                             # cut by tile 0's right side, whole in tile 1
+                   [1100, 300, 1152, 340]], float)                   # whole in tile 1 only
+    v = tile_visibility(gb, tiles, 1152, 640)
+    assert list(v["visibility"]) == [0, 0, 1, 0]
+    assert list(v["n_full"]) == [1, 2, 1, 1] and list(v["n_partial"]) == [0, 0, 1, 0]
+    assert v["best_margin"][0] == 520                                 # tile 0's only internal side is x = 640
+    assert v["best_margin"][2] == 108                                 # tile 1: 620 - 512
+    big = tile_visibility(np.array([[400, 100, 800, 200.]]), [(0, 0, 640, 640), (640, 0, 1280, 640)], 1280, 640)
+    assert big["visibility"][0] == 2 and np.isnan(big["best_margin"][0])
+    one = tile_visibility(np.array([[10, 10, 20, 20.]]), [(0, 0, 500, 400)], 500, 400)
+    assert np.isinf(one["best_margin"][0])
+    assert list(margin_band(np.array([5, 20, 21, 80, 159, 161, np.inf, np.nan]))) == \
+        ["0-20", "0-20", "20-80", "20-80", "80-160", ">160", "no internal side", "not whole in any tile"]
+
+
+def test_grid_descriptors_move_with_tile_positions():
+    g20 = grid_descriptors(make_tiles(1400, 788, 640, 0.2), 1400, 788)
+    g30 = grid_descriptors(make_tiles(1400, 788, 640, 0.3), 1400, 788)
+    assert g20["n_x"] == g30["n_x"] == 3
+    assert abs(g20["min_overlap_x"] - 128 / 640) < 1e-12 and abs(g30["min_overlap_x"] - 192 / 640) < 1e-12
+    assert abs(g20["share_pixels_in_2plus_tiles"] - g30["share_pixels_in_2plus_tiles"]) < 1e-12   # same coverage
+
+
+def test_neighbour_merges():
+    raw = np.array([[0, 0, 10, 10], [11, 0, 21, 10], [0, 0, 10, 11]], float); cls = np.array([CAR, CAR, CAR])
+    gb = np.array([[0, 0, 10, 10], [11, 0, 21, 10]], float); gc = np.array([CAR, CAR])
+    flag, per = neighbour_merges(raw, cls, [np.array([0, 1]), np.array([2])], gb, gc)
+    assert list(flag) == [True, False] and list(per) == [1, 1]
+    flag, per = neighbour_merges(raw, cls, [np.array([0, 2]), np.array([1])], gb, gc)
+    assert list(flag) == [False, False] and list(per) == [0, 0]
+
+
+def test_bootstrap_diff_matches_bootstrap_ratio_and_holm():
+    rng = np.random.default_rng(3)
+    a, b, n = rng.integers(0, 10, 50), rng.integers(0, 10, 50), rng.integers(10, 20, 50)
+    e, lo, hi = bootstrap_ratio(a, n, b, n, n_boot=500, seed=0)
+    e2, lo2, hi2, p = bootstrap_diff(a, n, b, n, n_boot=500, seed=0)
+    assert (e, lo, hi) == (e2, lo2, hi2) and 0 < p <= 1
+    assert bootstrap_p(np.ones(99)) == 0.02
+    assert np.allclose(holm([0.01, 0.04, 0.03, np.nan]), [0.03, 0.06, 0.06, np.nan], equal_nan=True)
