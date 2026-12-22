@@ -15,7 +15,7 @@ inference does not find more small vehicles than full-frame inference at native 
 same precision, costs about twice the time, and its errors at tile boundaries are decided by the merging rule.
 
 A **web front end** (Gradio) lets you upload a drone image and compare both inference modes interactively.
-**Live demo:** https://huggingface.co/spaces/kssaran/small-vehicle-detection (Hugging Face Spaces, free ZeroGPU).
+**Live demo:** https://huggingface.co/spaces/kssaran/small-vehicle-detection (Hugging Face Spaces; runs on CPU, no account needed, a few seconds or less per image).
 
 ![Web front end: tiled inference on a VisDrone image (640-px tile grid, 65 vehicles detected)](figures/app_screenshot.png)
 
@@ -220,7 +220,9 @@ Kaggle notebooks (with all outputs):
    and the raw predictions to `prediction_cache.zip`. Set `TRAIN_MODELS = True` to train both models inside this notebook instead.
 
 ### 2. Web front end
-Online (no installation): https://huggingface.co/spaces/kssaran/small-vehicle-detection
+Online (no installation, no account): https://huggingface.co/spaces/kssaran/small-vehicle-detection.
+The Space runs the same `app/app.py` and `src/tiled_inference.py` as this repository. It is set to run every detection on the
+CPU (Space variable `USE_GPU=0`), so visitors never hit a GPU quota; a detection takes a few seconds or less.
 
 Locally:
 ```bash
