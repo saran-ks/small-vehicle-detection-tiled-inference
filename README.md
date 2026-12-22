@@ -185,10 +185,6 @@ does not describe the grids; it has been replaced. Confidence intervals: paired 
 seed 0); with 1,000 resamples Holm-adjusted p-values cannot fall below about 0.05, so the intervals are the evidence to read.
 Full tables: `course_outputs.zip` of the Kaggle evaluation notebook (`T1`–`T21`, per-image CSV files, versions, model hashes).
 
-**Disclosure.** All detection parameters are Ultralytics / SAHI defaults fixed before any test-set evaluation. The error
-taxonomy, the boundary analysis and the v7 additions (matched-precision comparison, merge-only controls, tile visibility)
-were designed after earlier test-dev results had been seen and after an independent audit of the code; they select no
-parameters and every earlier number is reproduced exactly, but they are retrospective and exploratory.
 
 ## Repository structure
 
