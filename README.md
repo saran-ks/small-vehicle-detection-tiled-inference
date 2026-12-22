@@ -560,4 +560,4 @@ hand-made examples whose correct answers are known.
 ## Licence and citation
 
 Code, trained weights and web app: **GNU AGPL-3.0** (see `LICENSE` and `NOTICE`), because the project is built on Ultralytics YOLOv8 (AGPL-3.0). VisDrone data and images: subject to the VisDrone terms (academic, non-commercial research use); the dataset is not redistributed here.
-To cite this repository, use `CITATION.cff` (GitHub's "Cite this repository" button). The archived release is on Zenodo; its DOI is listed on the GitHub release page.
+To cite this repository, use `CITATION.cff` (GitHub's "Cite this repository" button).
