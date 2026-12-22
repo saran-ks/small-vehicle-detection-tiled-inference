@@ -1,6 +1,6 @@
 # Small-Vehicle Detection in Drone Imagery using Tiled Inference
 
-![Python](https://img.shields.io/badge/python-3.10--3.13-blue) ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
+![Python](https://img.shields.io/badge/python-3.10--3.13-blue) ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25540496.svg)](https://doi.org/10.5281/zenodo.25540496)
 
 **Pattern Recognition project, MSc Software Engineering, University of Europe for Applied Sciences**
 Group 4: **Kalanivas Sabukuttan Nair Saran** and **Serene Kizhakkekara Jose** · Supervisor: **Prof. Dr. Raja Hashim Ali**
@@ -560,4 +560,4 @@ hand-made examples whose correct answers are known.
 ## Licence and citation
 
 Code, trained weights and web app: **GNU AGPL-3.0** (see `LICENSE` and `NOTICE`), because the project is built on Ultralytics YOLOv8 (AGPL-3.0). VisDrone data and images: subject to the VisDrone terms (academic, non-commercial research use); the dataset is not redistributed here.
-To cite this repository, use `CITATION.cff` (GitHub's "Cite this repository" button).
+To cite this repository, use `CITATION.cff` (GitHub's "Cite this repository" button) or the archived release: https://doi.org/10.5281/zenodo.25540496
