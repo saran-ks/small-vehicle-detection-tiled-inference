@@ -242,7 +242,7 @@ Full tables: `course_outputs.zip` of the Kaggle evaluation notebook (`T1`–`T21
 ├── app/app.py                             # Gradio web front end
 ├── weights/                               # trained weights (see weights/README.md)
 ├── figures/                               # generated figures (see figures/README.md)
-├── docs/Phase2_Proposal_Group4.docx       # project proposal
+├── docs/Group4_Saran_and_Serene_Phase2_Proposal.pdf       # project proposal
 ├── requirements.txt · LICENSE (AGPL-3.0) · NOTICE · CITATION.cff
 ```
 
