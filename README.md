@@ -2,7 +2,7 @@
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
 
-**Pattern Recognition project (Phase 2), MSc Software Engineering, University of Europe for Applied Sciences**
+**Pattern Recognition project, MSc Software Engineering, University of Europe for Applied Sciences**
 Group 4: **Kalanivas Sabukuttan Nair Saran** and **Serene Kizhakkekara Jose** · Supervisor: **Prof. Dr. Raja Hashim Ali**
 
 A CNN object detector (YOLOv8s) is trained on drone images to detect small vehicles. We compare:
